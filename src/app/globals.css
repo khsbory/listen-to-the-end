@@ -13,7 +13,7 @@
   --line: #a2aca4;
   --green: #154c3b;
   --green-light: #e1ecde;
-  --focus: #965000;
+  --focus: #572b00;
 }
 
 body,
@@ -42,7 +42,7 @@ textarea {
 
 :focus-visible,
 .confirmation h2:focus {
-  outline: 3px solid var(--focus);
+  outline: 5px solid var(--focus);
   outline-offset: 4px;
 }
 
@@ -170,7 +170,7 @@ textarea {
 
 .choice-card[data-selected="true"] {
   border-color: var(--green);
-  box-shadow: inset 0 0 0 1px var(--green);
+  box-shadow: inset 0 0 0 3px var(--green);
   background: var(--green-light);
 }
 
@@ -219,9 +219,23 @@ textarea {
 }
 
 .selected-label {
-  margin-top: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
   color: var(--green);
-  font-weight: 700;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.selected-label::before {
+  content: "";
+  display: block;
+  inline-size: 0.65em;
+  block-size: 1em;
+  border: solid currentColor;
+  border-width: 0 0.21em 0.21em 0;
+  transform: translateY(-0.1em) rotate(45deg);
 }
 
 .confirm-button {
@@ -229,8 +243,14 @@ textarea {
 }
 
 .confirmation {
-  border-color: var(--green);
+  border: 3px solid var(--green);
+  border-inline-start-width: 0.75rem;
   background: var(--green-light);
+}
+
+.confirmation h2 {
+  color: var(--green);
+  font-size: clamp(1.55rem, 4vw, 2rem);
 }
 
 .confirmation h3 {
