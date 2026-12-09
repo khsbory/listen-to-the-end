@@ -1,77 +1,137 @@
-import { graph } from "@/agent";
-import { resolveRequestedModel } from "@/lib/models";
-import { openui, ownsThread } from "@/lib/openui";
-import {
-  coerceMessageLikeToMessage,
-  isHumanMessage,
-  type BaseMessageLike,
-} from "@langchain/core/messages";
+import { z } from "zod";
+
+import { chatEvents, GATEWAY_DECLINED, GATEWAY_ERROR, GATEWAY_UNAVAILABLE, MAX_PROMPT_LENGTH } from "@/lib/chat-stream";
+import { choiceSchemaLibrary } from "@/lib/choice-schema";
 
 export const runtime = "nodejs";
 
-/**
- * Stream native LangGraph events. The earlier turns come from the thread's conversation, so only
- * the browser's last message, the new question, is used.
- */
-export async function POST(request: Request) {
-  const {
-    messages: input,
-    threadId,
-    model: requestedModel,
-  } = (await request.json()) as {
-    messages?: BaseMessageLike[];
-    threadId?: string;
-    model?: unknown;
+const gatewayUrl = "https://api.thesys.dev/v1/chat/completions";
+const model = "google/gemini-4-hydrogen-free";
+const inputSchema = z.strictObject({ prompt: z.string().trim().min(1).max(MAX_PROMPT_LENGTH) });
+
+const systemPrompt = choiceSchemaLibrary.prompt({
+  preamble: "Convert the supplied fictional festival schedule into comparable session choices.",
+  toolCalls: false,
+  bindings: false,
+  builtinFunctions: false,
+  additionalRules: [
+    "Return only OpenUI Lang. Place the root ChoiceList assignment first, with references to the separate ChoiceCard assignments that follow it.",
+    "Write one complete assignment per line, using one ChoiceCard per supplied session in schedule order.",
+    "Copy each title, time and room from the supplied schedule. Omit any session missing any of those fields. An empty ChoiceList is valid when no complete sessions are supplied.",
+    "Do not select, rank or recommend a session. Do not add a table, prose, web search, image search or any external data.",
+  ],
+});
+
+// Hold a partial key match across deltas until the next characters resolve it.
+function redactDeltas(secret: string) {
+  let pending = "";
+  return (content: string, final: boolean) => {
+    const safe = (pending + content).replaceAll(secret, "[redacted]");
+    pending = "";
+    if (!final) {
+      const firstPossibleMatch = Math.max(0, safe.length - secret.length + 1);
+      for (let index = firstPossibleMatch; index < safe.length; index++) {
+        const suffix = safe.slice(index);
+        if (secret.startsWith(suffix)) {
+          pending = suffix;
+          return safe.slice(0, index);
+        }
+      }
+    }
+    return safe;
   };
+}
 
-  if (!Array.isArray(input) || input.length === 0) {
-    return Response.json({ error: "messages must be a non-empty array" }, { status: 400 });
-  }
-
-  if (typeof threadId !== "string" || !threadId.trim()) {
-    return Response.json({ error: "threadId is required" }, { status: 400 });
-  }
-
-  let messages;
-  try {
-    messages = input.map(coerceMessageLikeToMessage);
-  } catch {
+export async function POST(request: Request) {
+  const input = inputSchema.safeParse(await request.json().catch(() => null));
+  if (!input.success) {
     return Response.json(
-      { error: "messages must contain valid LangGraph messages" },
+      { error: `Enter a festival schedule prompt of 1–${MAX_PROMPT_LENGTH} characters.` },
       { status: 400 },
     );
   }
-  const question = messages.at(-1)!;
-  if (!isHumanMessage(question)) {
-    return Response.json({ error: "messages must end with a user message" }, { status: 400 });
+
+  const apiKey = process.env.THESYS_API_KEY;
+  if (!apiKey) {
+    return Response.json({ error: GATEWAY_UNAVAILABLE }, { status: 503 });
   }
 
-  const model = resolveRequestedModel(requestedModel);
-  if (!model) {
-    return Response.json({ error: "model is not available in this agent" }, { status: 400 });
+  try {
+    const upstream = await fetch(gatewayUrl, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: input.data.prompt },
+        ],
+        stream: true,
+        max_tokens: 1024,
+      }),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(45_000)]),
+      redirect: "error",
+      cache: "no-store",
+    });
+
+    if (!upstream.ok || !upstream.body ||
+        !upstream.headers.get("content-type")?.includes("text/event-stream")) {
+      await upstream.body?.cancel().catch(() => undefined);
+      const status = upstream.status === 429 ? 429 : 502;
+      const error = status === 429 ? GATEWAY_DECLINED : GATEWAY_ERROR;
+      return Response.json({ error }, { status });
+    }
+
+    // Preserve the Chat Completions wire shape and keep upstream metadata server-side.
+    const events = chatEvents(upstream.body);
+    const encoder = new TextEncoder();
+    const redact = redactDeltas(apiKey);
+    const output = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        try {
+          const event = await events.next();
+          if (event.done) {
+            controller.close();
+            return;
+          }
+
+          const { content, finishReason } = event.value;
+          const safeContent = redact(content, finishReason !== null);
+          if (finishReason !== "done" || safeContent) {
+            const payload = JSON.stringify({
+              choices: [{
+                index: 0,
+                delta: { content: safeContent },
+                finish_reason: finishReason === "done" ? null : finishReason,
+              }],
+            });
+            controller.enqueue(encoder.encode("data: " + payload + "\n\n"));
+          }
+          if (finishReason === "done") {
+            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+          }
+        } catch {
+          const payload = JSON.stringify({ error: { message: GATEWAY_ERROR } });
+          controller.enqueue(encoder.encode(`data: ${payload}\n\n`));
+          controller.close();
+        }
+      },
+      async cancel() {
+        await events.return(undefined);
+      },
+    });
+
+    return new Response(output, {
+      headers: {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache, no-transform",
+      },
+    });
+  } catch {
+    return Response.json({ error: GATEWAY_ERROR }, { status: 502 });
   }
-
-  if (!(await ownsThread(threadId, request.signal))) {
-    return Response.json({ error: "Thread not found" }, { status: 404 });
-  }
-  const history = await openui.langgraph.conversations.items.list(threadId, {
-    signal: request.signal,
-  });
-
-  const stream = await graph.stream(
-    {
-      messages: [...history.map(coerceMessageLikeToMessage), question],
-      model,
-      conversationId: threadId,
-      turnStart: history.length,
-    },
-    { streamMode: "messages", encoding: "text/event-stream", signal: request.signal },
-  );
-
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache, no-transform",
-    },
-  });
 }

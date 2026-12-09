@@ -1,16 +1,9 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
 import "./globals.css";
 
-// Variable Inter (no fixed weights), so the theme's in-between Medium (560)
-// renders as set.
-const inter = Inter({
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "OpenUI",
-  description: "Managed OpenUI Cloud Chat with web and image search tools",
+  title: "Listen to the End",
+  description: "Compare festival sessions and confirm your choice.",
 };
 
 export default function RootLayout({
@@ -19,8 +12,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={inter.className}>{children}</body>
+    <html lang="en">
+      <body>{children}</body>
     </html>
   );
 }

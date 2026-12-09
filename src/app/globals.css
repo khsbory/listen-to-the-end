@@ -2,87 +2,241 @@
 *::before,
 *::after {
   box-sizing: border-box;
-  border: 0 solid;
-  margin: 0;
-  padding: 0;
 }
 
-html {
-  line-height: 1.5;
-  -webkit-text-size-adjust: 100%;
+:root {
+  color-scheme: light;
+  --ink: #152a25;
+  --muted: #4b5b54;
+  --page: #f2f1e9;
+  --paper: #fcfcf7;
+  --line: #a2aca4;
+  --green: #154c3b;
+  --green-light: #e1ecde;
+  --focus: #965000;
 }
 
+body,
 h1,
 h2,
 h3,
-h4,
-h5,
-h6 {
-  font-size: inherit;
-  font-weight: inherit;
+p,
+ul,
+dl,
+dd {
+  margin: 0;
 }
 
-a {
-  color: inherit;
-  text-decoration: inherit;
-}
-
-img,
-svg,
-video,
-canvas {
-  display: block;
-  max-width: 100%;
-}
-
-img,
-video {
-  height: auto;
-}
-
-table {
-  border-collapse: collapse;
+body {
+  background: var(--page);
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
 }
 
 button,
-input,
-select,
 textarea {
-  font: inherit;
   color: inherit;
+  font: inherit;
 }
 
-button {
-  background: transparent;
+:focus-visible,
+.confirmation h2:focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.listen-app {
+  width: min(100% - 2rem, 70rem);
+  margin-inline: auto;
+  padding-block: clamp(1.5rem, 6vw, 5rem);
+}
+
+.listen-header {
+  border-top: 6px solid var(--green);
+  padding-block: 1.25rem 2rem;
+}
+
+.listen-header h1 {
+  font-family: Georgia, serif;
+  font-size: clamp(2.35rem, 6vw, 4.65rem);
+  letter-spacing: -0.035em;
+  line-height: 1.03;
+}
+
+.listen-header p {
+  margin-top: 0.8rem;
+  color: var(--muted);
+  font-size: 1.06rem;
+}
+
+.composer,
+.confirmation {
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--paper);
+}
+
+.composer label,
+.compare-section h2,
+.confirmation h2 {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.composer p,
+.compare-section > p {
+  margin-top: 0.3rem;
+  color: var(--muted);
+}
+
+.composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 8rem;
+  margin-block: 0.85rem;
+  padding: 0.65rem 0.8rem;
+  resize: vertical;
+  border: 1px solid #73867a;
+  border-radius: 0.4rem;
+  background: #fff;
+}
+
+.primary-button,
+.choice-button {
+  min-height: 2.75rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid transparent;
+  border-radius: 0.4rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
-html,
-body {
-  margin: 0;
+.primary-button {
+  background: var(--green);
+  color: #fff;
+}
+
+.primary-button:not(:disabled, [aria-disabled="true"]):hover {
+  background: #093b2d;
+}
+
+.primary-button:disabled,
+.primary-button[aria-disabled="true"] {
+  background: #dde2dc;
+  color: #47534c;
+  cursor: default;
+}
+
+.compare-section,
+.confirmation {
+  margin-top: 2rem;
+}
+
+.compare-section > .pending-indicator,
+.compare-section > .turn-status,
+.compare-section > .turn-notice {
+  margin-top: 0.75rem;
+}
+
+.compare-section > .turn-status:empty {
+  margin-top: 0;
+}
+
+.choice-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.85rem;
+  padding: 0;
+  list-style: none;
+}
+
+.choice-list:not(:empty) {
+  margin-top: 0.95rem;
+}
+
+.choice-card {
+  display: flex;
   height: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--paper);
 }
 
-/* Default text takes the theme's Regular weight ("wght" 440 light / 420 dark,
-   font-weight 400 as the fallback) and -1% tracking, like the react-ui
-   typography tokens. Grayscale smoothing (Tailwind's `antialiased`,
-   as shadcn uses) keeps macOS from rendering text a shade heavier. */
-body {
-  font-weight: var(--openui-font-weight-regular);
-  font-variation-settings: var(--openui-font-variation-regular);
-  letter-spacing: var(--openui-letter-spacing-normal);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+.choice-card[data-selected="true"] {
+  border-color: var(--green);
+  box-shadow: inset 0 0 0 1px var(--green);
+  background: var(--green-light);
 }
 
-/* Bold set by the browser (b, strong) would otherwise inherit the Regular
-   "wght" axis and render at Regular. */
-b,
-strong {
-  font-variation-settings: var(--openui-font-variation-medium);
+.choice-card h3,
+.confirmation h3 {
+  font-size: 1.16rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
-/* The devtools overlay sets its own weights; keep the body's axis out of it. */
-[data-openui-devtools-root] {
-  font-variation-settings: normal;
+.session-details {
+  margin-block: 0.7rem 1rem;
+}
+
+.session-details div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.5rem;
+}
+
+.session-details dt {
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.session-details dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.choice-button {
+  margin-top: auto;
+  border-color: var(--green);
+  background: #fff;
+  color: var(--green);
+}
+
+.choice-button:hover {
+  background: #ecf3eb;
+}
+
+.choice-button[aria-disabled="true"] {
+  background: #dde2dc;
+  color: #47534c;
+  cursor: default;
+}
+
+.selected-label {
+  margin-top: 0.5rem;
+  color: var(--green);
+  font-weight: 700;
+}
+
+.confirm-button {
+  margin-top: 1rem;
+}
+
+.confirmation {
+  border-color: var(--green);
+  background: var(--green-light);
+}
+
+.confirmation h3 {
+  margin-top: 0.55rem;
+}
+
+.confirmation .session-details {
+  margin-bottom: 0;
 }

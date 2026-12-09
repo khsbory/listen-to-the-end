@@ -5,10 +5,9 @@
   "scripts": {
     "generate:apiKey": "openui generate-api-key",
     "generate": "openui generate src/lib/library.ts --spec --out src/generated/spec.json",
-    "predev": "npm run generate",
-    "dev": "next dev",
+    "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
-    "start": "next start",
+    "start": "next start --hostname 127.0.0.1",
     "deploy": "openui deploy",
     "lint": "eslint",
     "typecheck": "tsc --noEmit"

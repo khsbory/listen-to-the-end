@@ -1,9 +1,5 @@
-import "@openuidev/react-ui/styles/index.css";
-
-import CloudChat from "@/components/cloud-chat";
-
-export const dynamic = "force-dynamic";
+import ListenToTheEnd from "@/components/listen-to-the-end";
 
 export default function Page() {
-  return <CloudChat />;
+  return <ListenToTheEnd />;
 }
