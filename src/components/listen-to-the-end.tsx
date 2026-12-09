@@ -2,7 +2,7 @@
 
 import { autoClose, createParser, parseMessage } from "@openuidev/lang-core";
 import { Renderer } from "@openuidev/react-lang";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { choiceLibrary, SelectionContext, SessionDetails } from "@/components/choice-library";
 import { chatEvents, GATEWAY_DECLINED, GATEWAY_ERROR, GATEWAY_UNAVAILABLE, MAX_PROMPT_LENGTH } from "@/lib/chat-stream";
@@ -111,6 +111,13 @@ export default function ListenToTheEnd() {
     }
   }
 
+  function handlePromptKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (event.repeat || request.current || !prompt.trim()) return;
+    event.currentTarget.form?.requestSubmit();
+  }
+
   function select(id: string) {
     setSelectedId(id);
     setConfirmed(null);
@@ -125,7 +132,7 @@ export default function ListenToTheEnd() {
 
       <form className="composer" onSubmit={generate} aria-labelledby="composer-label">
         <label id="composer-label" htmlFor="schedule-prompt">Festival schedule prompt</label>
-        <p id="composer-help">Paste a schedule and ask for the sessions you want to compare.</p>
+        <p id="composer-help">Paste a schedule and ask for the sessions you want to compare. Press Enter to generate, Shift+Enter for a new line.</p>
         <textarea
           id="schedule-prompt"
           aria-describedby="composer-help"
@@ -133,6 +140,7 @@ export default function ListenToTheEnd() {
           maxLength={MAX_PROMPT_LENGTH}
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
+          onKeyDown={handlePromptKey}
           required
         />
         <button type="submit" className="primary-button" aria-disabled={pending}>
