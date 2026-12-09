@@ -12,6 +12,7 @@ const parser = createParser(choiceLibrary.toJSONSchema(), choiceLibrary.root);
 
 export default function ListenToTheEnd() {
   const [prompt, setPrompt] = useState("");
+  const [promptInvalid, setPromptInvalid] = useState(false);
   const [program, setProgram] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState("");
@@ -32,7 +33,12 @@ export default function ListenToTheEnd() {
 
   async function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (request.current || !prompt.trim()) return;
+    if (request.current) return;
+    if (!prompt.trim()) {
+      setPromptInvalid(true);
+      event.currentTarget.querySelector("textarea")?.focus();
+      return;
+    }
 
     const controller = new AbortController();
     request.current = controller;
@@ -114,7 +120,7 @@ export default function ListenToTheEnd() {
   function handlePromptKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
-    if (event.repeat || request.current || !prompt.trim()) return;
+    if (event.repeat || request.current) return;
     event.currentTarget.form?.requestSubmit();
   }
 
@@ -130,19 +136,24 @@ export default function ListenToTheEnd() {
         <p>Compare festival sessions, then confirm the one you want to attend.</p>
       </header>
 
-      <form className="composer" onSubmit={generate} aria-labelledby="composer-label">
+      <form className="composer" onSubmit={generate} noValidate aria-labelledby="composer-label">
         <label id="composer-label" htmlFor="schedule-prompt">Festival schedule prompt</label>
         <p id="composer-help">Paste a schedule and ask for the sessions you want to compare. Press Enter to generate, Shift+Enter for a new line.</p>
         <textarea
           id="schedule-prompt"
-          aria-describedby="composer-help"
+          aria-describedby={promptInvalid ? "composer-help composer-error" : "composer-help"}
+          aria-required="true"
+          aria-invalid={promptInvalid ? "true" : undefined}
           rows={5}
           maxLength={MAX_PROMPT_LENGTH}
           value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
+          onChange={(event) => {
+            setPrompt(event.target.value);
+            if (event.target.value.trim()) setPromptInvalid(false);
+          }}
           onKeyDown={handlePromptKey}
-          required
         />
+        {promptInvalid && <p id="composer-error">Enter a festival schedule before generating choices.</p>}
         <button type="submit" className="primary-button" aria-disabled={pending}>
           Generate choices
         </button>
