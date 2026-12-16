@@ -1,133 +1,68 @@
-This is an [OpenUI](https://openui.com) Cloud project bootstrapped with [`openui-cli`](https://openui.com/docs/chat/quick-start).
+# Listen to the End
 
-## OpenUI: guide for coding agents
+**OpenUI Burn The Chat · Application track**
 
-This project is built with [OpenUI](https://www.openui.com). Before changing it, read [AGENTS.md](AGENTS.md), the OpenUI guide for coding agents.
+Listen to the End turns a pasted festival schedule into selectable cards. Each card gives the session name, time, and room. You can compare choices with the keyboard, select one, and confirm it without scrolling through a chat transcript. The app exposes a batch-ready status message; the measured runs below recorded one ready cue per batch.
 
-## Setup
+## Try it locally
 
-The CLI writes `.env` for you. If you cloned the generated project elsewhere,
-run `pnpm generate:apiKey` to mint `THESYS_API_KEY`, then add `DEMO_USER_ID`
-and `APP_ID`. All backends use `THESYS_API_KEY`; no `OPENAI_API_KEY` is needed.
+With Node.js and npm installed, run these commands from the application directory:
 
-## Getting Started
-
-Install dependencies, then run the development server:
-
-Use Node.js 24 for the Vercel Eve scaffold.
-
-```bash
-pnpm install
-pnpm dev
+```sh
+npm ci
+npm run dev -- --port 4372
 ```
 
-For an npm project, use `npm install` and `npm run dev` instead.
+For live generation, put your own OpenUI Gateway key in the app's server-side `.env` as `THESYS_API_KEY` before starting the server. Keep that file out of version control. Open [the local app](http://127.0.0.1:4372/). Paste a fictional schedule with a title, time, and room for each session. Press **Enter** in the input or activate **Generate choices**. Use **Shift+Enter** for a new line. Tab through the cards, press **Space** or **Enter** to select a session, then activate **Confirm selection**. The confirmation repeats the selected title, time, and room.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## What OpenUI does
 
-You can start editing the page by modifying `src/app/api/chat/route.ts` and improving your agent
-by adding system prompts or tools. A LangGraph scaffold puts the implementation in
-`src/agent.ts` instead.
+The server makes one streaming request per generation to OpenUI Gateway using `google/gemini-4-hydrogen-free`. The model returns OpenUI Lang. The OpenUI parser and React renderer turn that stream into a `ChoiceList` and `ChoiceCard` components. Card titles, times, and rooms come from the model output; none are embedded in the application. The automated Chromium runs observed complete cards in the DOM before the stream ended. That observation does not establish what VoiceOver reads during streaming. Card content stays outside the single polite status region; selecting a card and confirming it are separate actions.
 
-## Intelligent UI answers
+An AI coding agent (OpenAI Codex) helped develop this application; the measured results below come from separate browser runs.
 
-`src/lib/library.ts` re-exports `library` and `promptOptions` from
-`@openuidev/intelligent-ui-library` (pinned to `0.0.2`). Answers start with `Col` and
-use components such as `Title`, `Text`, `Table`, `Chart` and `Form`.
+## How the app was measured
 
-`pnpm generate` runs `openui generate src/lib/library.ts --spec --out src/generated/spec.json`.
-It runs automatically before `pnpm dev`. After changing the library or prompt options,
-run it before `pnpm build` too. The checked-in spec supplies the library and prompt
-options separately to `generateSystemPrompt({ cloud: true, library, promptOptions })` in every backend.
-To add rules, extend the exported `promptOptions` and spread the library's
-`additionalRules`; keep its default `examples`.
+An AI test agent used the same fictional three-session schedule in fresh headless Chromium contexts. The automated runs compared the unchanged OpenUI CLI starter (`255465825dd8bbeee6ecf5ee61cb1375ce46d713`) with the application (`6d7b969d829f1046b0ddbe62c7c96564f8568e67`). Each live measurement set used the same free Gateway model. Transport chunks are network-read units, not token counts, card counts, or spoken announcements.
 
-The chat still uses `AgentInterface`, adapters, theming and styles from
-`@openuidev/react-ui`. The new library's `ThemeProvider` wraps the chat and receives
-the same `mode`, so answers follow both the system preference and the footer's
-light/dark toggle. Previously saved answers using old component names cannot render
-with this library; start a new chat.
+- **Baseline A — focus in the composer.** Submit the schedule and leave focus in the input. Capture the active element, node removal and live-region mutations during the stream.
+- **Baseline B — focus on the first card.** As soon as a visible card control appears, call `focus()` once, then leave it in place. Compare the original DOM node with the final one, check `isConnected` and `document.activeElement`, and count drops to `body`. This includes controls marked `aria-disabled` that still accept programmatic focus. A separate preliminary run that waited for an enabled control is excluded from the numbers below.
+- **Baseline C — status semantics.** Inspect `role="status"`, `aria-live`, and `aria-busy` before submission, while streaming, and after the UI settles. This observes DOM state, not speech.
+- **Application.** Repeat the live input three times. Observe whether another card arrives while the first card has focus, then use real Tab, Space and Enter events to select **Tactile Maps**, 11:20, Birch Room and reach confirmation. Run axe on the initial, results and confirmation states. A separate set of three synthetic SSE runs deliberately adds later cards while an existing card is focused; it does not call the provider and is not evidence of live generation.
 
-## Deploy
+## Raw counts, in run order
 
-From the project directory, deploy a preview with the pinned OpenUI CLI:
+| Measurement | Run 1 | Run 2 | Run 3 |
+| --- | ---: | ---: | ---: |
+| Baseline A: SSE chunks | 32 | 20 | 20 |
+| Baseline A: focus changes / focused-node removals / live-region changes during SSE | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| Baseline B: SSE chunks | 18 | 18 | 20 |
+| Baseline B: chunk when the first card received focus | 9 | 9 | 9 |
+| Baseline B: visible card controls already present at first focus | 3 | 3 | 3 |
+| Baseline B: focused-node removals / drops to `body` | 0 / 0 | 0 / 0 | 0 / 0 |
+| Application, live: SSE chunks / Gateway calls | 5 / 1 | 5 / 1 | 5 / 1 |
+| Application, live: chunks when card counts rose to 1, 2 and 3 | 2, 3, 5 | 2, 3, 5 | 2, 4, 5 |
+| Application, live: focused-node removals / drops to `body` | 0 / 0 | 0 / 0 | 0 / 0 |
+| Application, live: non-empty status updates / keyboard confirmation | 1 / pass | 1 / pass | 1 / pass |
 
-```bash
-pnpm run deploy
-pnpm run deploy -- --prod
-```
+The baseline input kept focus in all three A runs. In B, the same card node stayed connected and active in all three runs, but all three controls appeared together. **The baseline did not establish a focus defect or exercise a later card arriving after focus landed.** In C, the starter exposed a `Working` status during generation, removed it on completion, and showed no new non-empty completion message in the status/live regions inspected. The reply area's `aria-busy` stayed `false` when present. None of this establishes silence in a screen reader.
 
-When the project uses npm, replace `pnpm run` with `npm run` in both commands. The command deploys
-to Vercel. Allowlisted keys from `.env` / `.env.local` (including `THESYS_API_KEY`) are
-passed to that deployment unless you use `--skip-env`. Persist them on the Vercel project for later
-deploys.
+The application showed a second card before stream completion in all live runs and retained focus on the first card. All three runs exposed the status text `3 choices are ready to compare.` and reached keyboard confirmation. Axe-core 4.14.1 reported zero violations across seven scans in each mode: one initial scan, three results scans, and three confirmation scans. These results apply to the measured states and commit, not every schedule or accessibility requirement.
 
-## Framework deployments
+## VoiceOver on macOS Safari
 
-The Vercel AI SDK scaffold is a standard Next.js app: `streamText()` owns the
-agent loop and UIMessage stream, so the whole project can be deployed to Vercel.
+An AI test agent used the same fictional three-session schedule in Safari with macOS VoiceOver. In two runs of the unchanged starter on a local origin, all three cards appeared. The 10-second speech logs recorded no ready cue while VoiceOver stayed in place. Navigating to the cards read their titles, times, and rooms. Selecting Tactile Maps changed the selection on the same screen; there was no separate confirmation step.
 
-LangGraph is the default backend. LangGraph and Vercel AI SDK use OpenUI Cloud
-Chat Completions and execute application tools inside the framework. These
-starters do not attach Responses-only provider tools.
+In two runs of the first application build (`6d7b969`), pressing Enter in the input inserted a newline instead of starting generation. Both runs continued using **Generate choices**. In two retests of the Enter fix (`54fb3ad`), Enter alone started generation. Across those two builds, all four runs logged `3 choices are ready to compare.` once per run without VoiceOver navigation, then reached Tactile Maps selection and the **Selection confirmed** heading. The Enter-fix retests also captured the shortcut instructions, but VoiceOver described the untouched input as `required invalid data`.
 
-## Tools
+In both checks of the frozen build (`3c167ff`), the untouched input was read as required without `invalid data`. Enter on the empty field produced `Enter a festival schedule before generating choices.` and `invalid data`; both cleared after typing. Enter alone then generated the cards. VoiceOver logged `3 choices are ready to compare.` once per run without navigation, and both runs reached Tactile Maps selection and the **Selection confirmed** heading.
 
-- `get_weather`: current weather from Open-Meteo, the example to copy for your own tools. Every
-  backend ships it.
-- `web_search` and `image_search`: web and image search through the
-  [OpenUI Gateway Search API](https://www.openui.com/docs/gateway/api/web-search), from
-  `openui.search.tools()` in `@openuidev/server`. The LangGraph and Vercel AI SDK backends ship
-  them. Searches use credits, also with BYOK.
+VORunnerBridge logged VoiceOver's last-phrase text in 10-second windows, with gaps between windows. The output was muted and no audio was recorded. An AI agent mapped utterances to test steps, and a supervising AI agent checked the mapping against the raw JSONL. The absence of a completion message in the captured starter logs is not proof of complete silence.
 
-`src/lib/tools/` holds `get_weather`'s code; the LangGraph agent, the Vercel AI SDK route and the
-Eve `agent/tools/` folder wrap it.
+## Evidence
 
-## Conversation storage
+The test bundle records `baseline.json`, `baseline_b.json`, `baseline_c.md`, `result.json`, and `result_synthetic.json`. The VoiceOver summary and utterance records are tracked separately from the headless runs.
 
-The browser creates and reads conversations through `useOpenuiCloudStorage()`
-with a short-lived token from `/api/frontend-token`. The chat route checks the
-thread is this user's, then loads its earlier turns with
-`openui.langgraph.conversations.items.list` from `@openuidev/server`: only the
-browser's last message, the new question, is used. The LangGraph `afterAgent`
-middleware saves the complete new turn with `items.create` once after a
-successful run: user message, assistant messages, tool calls, and tool results.
-Persistence finishes before the stream ends; failed or stopped runs are not
-persisted.
+The frozen candidate (`3c167ff4a931d30a19d5613c985352d7f9bbf689`) passed a new set of three live and three synthetic Chromium runs, including Enter submission and the valid → invalid → valid sequence after an empty submission and subsequent input. The runs recorded zero axe violations across eight scans in each mode. The 5px focus ring's lowest computed contrast against the tested adjacent surfaces was 9.86:1. The two separate VoiceOver checks of this build are described above.
 
-The model route sends the loaded history to stateless Chat Completions. The
-browser storage adapter does not write messages, so turns are not saved twice.
-Vercel AI SDK and Eve use their own generation paths; this LangGraph persistence
-hook does not apply to those overlays.
-
-Add a LangGraph checkpointer only for graph-specific durable state, interrupts,
-or resumable runs.
-
-## Switching Models
-
-Use the model switcher in the chat header to choose a model for new messages. The starter keeps a
-hardcoded model list in `src/lib/models.tsx`, a curated subset of the
-[OpenUI Gateway models page](https://www.openui.com/cloud/gateway/models), and sends the selected
-`provider/model` id to `/api/chat`, which validates it against the same list. The list starts with
-the free Gemini models (marked with a `Free` badge; Gemini 4 Hydrogen is the default), followed by OpenAI, Anthropic, and Google
-models. Edit the list to add or remove models.
-
-The built-in model ids are available on [models.dev's OpenRouter provider
-list](https://models.dev/providers/openrouter/).
-
-## SDK packages
-
-- `@openuidev/lang-core` — `generateSystemPrompt({ cloud: true })` used by the
-  `/api/chat` route.
-- `@openuidev/intelligent-ui-library` — the answer components, prompt options and answer theme.
-- `@openuidev/react-ui` — the chat UI runtime
-  (`AgentInterface`, `fetchLLM`, `ModelSwitcher`, storage/stream contracts).
-
-A devtools widget is available automatically in development.
-
-## Learn More
-
-To learn more about OpenUI, take a look at the following resources:
-
-- [OpenUI Documentation](https://openui.com/docs) - learn about OpenUI features and API.
-- [OpenUI GitHub repository](https://github.com/thesysdev/openui) - your feedback and contributions are welcome!
+In the local evaluation workspace, run `python3 -X utf8 measure_result.py --polish --live` from the parent directory with the app running to repeat this live case (`result_polish_live.json`); omit `--live` for the provider-free synthetic case (`result_polish_synthetic.json`). The live command uses three free-model requests on a completed run. No demo or hosted URL is included in this draft.
